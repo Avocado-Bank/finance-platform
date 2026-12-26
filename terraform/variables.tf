@@ -39,25 +39,25 @@ variable "vpc_cidr" {
 variable "authorization_image" {
   description = "Imagem GHCR do Authorization Service"
   type        = string
-  default     = "ghcr.io/whoo-internet-co/authorization-service:latest"
+  default     = "ghcr.io/avocado-bank/authorization-service@sha256:304840626e61fc4fc05b1a80dd21f867b3b668f228fe1e300cd0167d54332d2f"
 }
 
 variable "accounting_image" {
   description = "Imagem GHCR do Accounting Consumer"
   type        = string
-  default     = "ghcr.io/whoo-internet-co/accounting-consumer:latest"
+  default     = "ghcr.io/avocado-bank/accounting-consumer@sha256:7bcf784c0fead5855fcb113df31bd1b291549f74191a06b25603804fb9e23d43"
 }
 
 variable "fraud_image" {
   description = "Imagem GHCR do Fraud Consumer"
   type        = string
-  default     = "ghcr.io/whoo-internet-co/fraud-consumer:latest"
+  # Referência por digest fornecida pelo operador no arquivo de variáveis restrito.
 }
 
 variable "notification_image" {
   description = "Imagem GHCR do Notification Consumer"
   type        = string
-  default     = "ghcr.io/whoo-internet-co/notification-consumer:latest"
+  default     = "ghcr.io/avocado-bank/notification-consumer@sha256:2507ff89855d9ba3e7a1ce9e7c816e4531f070b61a619a466451a7fa1a08fdff"
 }
 
 # Para imagens GHCR privadas, informe o ARN do secret (Secrets Manager) com

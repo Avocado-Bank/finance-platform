@@ -1,7 +1,9 @@
 # Sequência — Autorização de transação (caminho feliz + outbox)
 
+> Fluxo nominal. Ver [concorrência, replay e recuperação de eventos](../migration/architecture-audit.md) para as diferenças constatadas.
+
 Caminho completo: `POST /v1/contratos/{id}/autorizacoes` → decisão síncrona →
-outbox transacional → relay → EventBridge → SQS → consumers idempotentes.
+outbox transacional → relay → EventBridge → SQS → consumidores com deduplicação parcial.
 Fontes: `AutorizarTransacaoUseCase.ts` (authorization-service), ADR-003/004/005/006/007.
 
 ```mermaid

@@ -12,16 +12,18 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         with:
           terraform_version: 1.5.7
 
       - name: Terraform fmt
         working-directory: terraform
-        run: terraform fmt -check
+        run: terraform fmt -check -recursive
 
       - name: Terraform init (no backend)
         working-directory: terraform
@@ -33,4 +35,13 @@ jobs:
 
       - name: Docker Compose config
         working-directory: docker-compose
-        run: docker compose config >/dev/null
+        run: |
+          docker compose config --quiet
+          docker compose --profile build config --quiet
+          docker compose --profile ghcr config --quiet
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Validate public site and simulations
+        run: node --test scripts/portal.test.cjs

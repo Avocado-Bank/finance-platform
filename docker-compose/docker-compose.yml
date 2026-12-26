@@ -76,7 +76,7 @@ services:
   # --- Authorization Service ------------------------------------------------
   # Opção A (profile ghcr): imagem publicada no GHCR.
   authorization-service:
-    image: ghcr.io/whoo-internet-co/authorization-service:${IMAGE_TAG:-latest}
+    image: ghcr.io/avocado-bank/authorization-service:${IMAGE_TAG:-latest}
     profiles: [ghcr]
     container_name: fp-authorization
     depends_on:
@@ -127,7 +127,7 @@ services:
 
   # --- Consumers (GHCR via profile ghcr / build local via profile build) -----
   fraud-consumer:
-    image: ghcr.io/whoo-internet-co/fraud-consumer:${IMAGE_TAG:-latest}
+    image: ${RISK_IMAGE:-localhost/risk-image-required}
     profiles: [ghcr]
     container_name: fp-fraud-consumer
     depends_on:
@@ -162,7 +162,7 @@ services:
     healthcheck: *consumer-healthcheck
 
   notification-consumer:
-    image: ghcr.io/whoo-internet-co/notification-consumer:${IMAGE_TAG:-latest}
+    image: ghcr.io/avocado-bank/notification-consumer:${IMAGE_TAG:-latest}
     profiles: [ghcr]
     container_name: fp-notification-consumer
     depends_on:
@@ -195,7 +195,7 @@ services:
   #   - profile ghcr: usa a imagem publicada (quando disponível);
   #   - profile build: exige ../accounting-consumer com Dockerfile.
   accounting-consumer:
-    image: ghcr.io/whoo-internet-co/accounting-consumer:${IMAGE_TAG:-latest}
+    image: ghcr.io/avocado-bank/accounting-consumer:${IMAGE_TAG:-latest}
     profiles: [ghcr]
     container_name: fp-accounting-consumer
     depends_on:

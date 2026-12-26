@@ -13,6 +13,8 @@ decisão, motivação, alternativas consideradas e consequências.
 | [ADR-006](ADR-006-transactional-outbox.md) | Transactional Outbox para consistência entre estado e eventos | Accepted | Estado e evento de outbox são gravados na mesma transação DynamoDB (`TransactWriteItems`); relay via DynamoDB Streams publica ao EventBridge, eliminando dual write não atômico. |
 | [ADR-007](ADR-007-at-least-once-idempotent-consumers.md) | At-least-once delivery e consumidores idempotentes | Accepted | Semântica at-least-once assumida explicitamente; todo consumer com efeito observável deduplica por `event_id` e mensagens não processáveis vão para DLQ. |
 | [ADR-008](ADR-008-centralized-contract-registry.md) | Repositório central e package para contratos de integração | Accepted | `finance-platform-contracts` é a source of truth de schemas/OpenAPI, distribuído como package npm versionado no GitHub Packages; não é shared-domain library. |
+| [ADR-009](ADR-009-local-development-strategy.md) | Desenvolvimento local | Proposto | Planejamento sem novos containers. |
+| [ADR-010](ADR-010-integration-identifiers.md) | Identificadores v1 | Aceito | Compatibilidade de eventos e URIs. |
 
 ## Convenções
 

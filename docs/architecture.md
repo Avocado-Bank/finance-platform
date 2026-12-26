@@ -1,5 +1,7 @@
 # Arquitetura — Finance Platform
 
+> Os volumes citados são metas sem teste de carga. Compare a intenção dos ADRs com a [auditoria por função e teste](migration/architecture-audit.md) e o [registro de riscos](migration/risk-register.md). A execução em AWS não foi verificada.
+
 Desenho ponta a ponta da solução: contexto de negócio, bounded contexts, fluxo
 síncrono de autorização, fluxo assíncrono de eventos, resiliência e trade-offs.
 Diagramas em [`docs/diagrams/`](diagrams/); decisões em [`docs/adr/`](adr/).
@@ -9,7 +11,7 @@ Diagramas em [`docs/diagrams/`](diagrams/); decisões em [`docs/adr/`](adr/).
 A plataforma endereça o problema de **autorização de transações** no cenário
 Itaú/POD99: um serviço que decide, de forma síncrona e consistente, se uma
 transação (débito, crédito, reserva, estorno) pode ser autorizada contra o
-limite de um contrato — em escala de **~5.000 TPS no pico** e **~80 milhões de
+limite de um contrato — com meta de **~5.000 TPS no pico** e **~80 milhões de
 contas**.
 
 Restrições que moldam o desenho:
@@ -22,7 +24,7 @@ Restrições que moldam o desenho:
 | Estado e evento não podem divergir | Transactional outbox na mesma transação ([ADR-006](adr/ADR-006-transactional-outbox.md)) |
 | ~80M contas, acesso por chave conhecida | DynamoDB single-table, PAY_PER_REQUEST, escala horizontal sem shard ([ADR-003](adr/ADR-003-dynamodb-authorization-limit.md)) |
 | Consumidores independentes com picos próprios | EventBridge + uma fila SQS por consumer ([ADR-005](adr/ADR-005-eventbridge-sqs.md)) |
-| Escala de 5k TPS com containers padronizados | ECS/Fargate + auto scaling ([ADR-002](adr/ADR-002-ecs-fargate-runtime.md)) |
+| Escala de 5k TPS com containers padronizados | ECS/Fargate com auto scaling proposto ([ADR-002](adr/ADR-002-ecs-fargate-runtime.md)) |
 
 Visão de contexto (atores e sistemas externos):
 [`docs/diagrams/c4-context.md`](diagrams/c4-context.md).
@@ -32,8 +34,8 @@ Visão de contexto (atores e sistemas externos):
 | Contexto | Responsabilidade | Repo |
 | -------- | ---------------- | ---- |
 | **Authorization** | Decidir autorizações contra o limite do contrato; idempotência; emitir `TransacaoAutorizada` | `authorization-service` |
-| **Accounting** | Registrar o ledger contábil das autorizações (idempotente por `event_id`) | `accounting-consumer` |
-| **Fraud** | Avaliação antifraude do evento (mock configurável — escopo congelado) | `fraud-consumer` |
+| **Accounting** | Registrar lançamentos com deduplicação parcial por `event_id` | `accounting-consumer` |
+| **Fraud** | Análise de risco | Acesso restrito |
 | **Notification** | Notificar o cliente/estabelecimento (gateway mock) | `notification-consumer` |
 | **Contracts** (supporting) | Source of truth de OpenAPI + JSON Schema dos eventos; distribuído como package versionado ([ADR-008](adr/ADR-008-centralized-contract-registry.md)) | `finance-platform-contracts` |
 | **Platform delivery** (este repo) | Terraform da stack AWS, docker-compose local, diagramas, ADRs, demo e CI | `finance-platform` |
@@ -59,7 +61,7 @@ Cliente ──HTTP──> ALB ──> authorization-service ──> DynamoDB sin
 > (Divergência vs. enunciado do desafio, que menciona "API Gateway/ALB": a
 > implementação adotou ALB e o trade-off está documentado.)
 
-Passos do caminho crítico (1 round-trip de escrita no caso feliz):
+Passos do caminho crítico (aquisição, leitura e transação no caso feliz):
 
 1. **Validação de payload** contra o OpenAPI v1 — inválido → `422`
    (`application/problem+json`, RFC 7807).
@@ -74,7 +76,7 @@ Passos do caminho crítico (1 round-trip de escrita no caso feliz):
    - `EM_ANDAMENTO` (concorrência) → **`409`** concorrência.
 4. **Leitura do contrato** — `GetItem CONTRACT#<id>` (consistente):
    inativo → `409`; limite insuficiente → **`402`** (recusa determinística
-   persistida via complete-failure; replay da mesma chave reproduz o 402).
+   persistida via complete-failure; se o resultado foi salvo, o replay retorna 200 com status RECUSADA).
 5. **UMA `TransactWriteItems`** — tudo ou nada
    ([ADR-006](adr/ADR-006-transactional-outbox.md)):
    - update **condicional** do limite (`available_limit -= valor`) —
@@ -104,23 +106,21 @@ topologia física: [`docs/diagrams/deployment-aws.md`](diagrams/deployment-aws.m
 
 - **Relay** ([ADR-006](adr/ADR-006-transactional-outbox.md)): event source
   mapping sobre Streams (`NEW_IMAGE`, `LATEST`); falha de `PutEvents` →
-  throw → o Streams reentrega (at-least-once, `event_id` estável).
+  erro de lote com reentrega limitada pelo mapping. O `event_id` permanece estável.
 - **EventBridge** ([ADR-005](adr/ADR-005-eventbridge-sqs.md)): regra
   `transacao-autorizada-fanout` no bus `finance-platform-events` entrega o
   envelope (`detail` = payload do evento) às 3 filas. Um consumer lento ou
   fora do ar **não** bloqueia os demais.
 - **Consumers** ([ADR-007](adr/ADR-007-at-least-once-idempotent-consumers.md)):
   validam o evento contra o schema v1, **deduplicam por `event_id`**
-  (accounting: tabela `finance-platform-consumer-idempotency` com TTL —
-  durável; fraud/notification: in-memory com backend DynamoDB opcional),
+  (contabilidade com adapter DynamoDB e notificação com estado volátil),
   processam e fazem `DeleteMessage` (ACK). Sem ACK, a visibilidade expira e a
   mensagem é reentregue; após `maxReceiveCount=5` → **DLQ** com alarme
   CloudWatch (`depth > 0` → SNS).
 
 No **ambiente local** (`docker-compose/`), o `outbox-relay-local` lê os mesmos
 Streams e faz o fan-out direto às 3 filas SQS do LocalStack com o **mesmo
-envelope** — adapter equivalente permitido pelo ADR-006 (EventBridge é
-LocalStack Pro).
+envelope** — adapter equivalente permitido pelo ADR-006 (licenciamento no [ADR-009](adr/ADR-009-local-development-strategy.md)).
 
 ## 5. Resiliência
 
@@ -201,7 +201,7 @@ depende dela) e a tabela de outbox na single-table (filtrada por
 ## 8. Divergências documentadas
 
 1. **ALB direto, sem API Gateway** — o enunciado cita "API Gateway/ALB"; a
-   stack provisiona ALB puro (decisão e justificativa em
+   stack declara ALB puro (decisão e justificativa em
    [`terraform/README.md`](../terraform/README.md#decisão-alb-direto-sem-api-gateway)).
 2. **`429` contratado, não emitido hoje** — o OpenAPI declara `429`
    (throttling) e `503`; a implementação atual mapeia throttling do DynamoDB e
@@ -209,10 +209,5 @@ depende dela) e a tabela de outbox na single-table (filtrada por
    rate limiting no edge (API Gateway/ALB) sem quebra de contrato.
 3. **`CONTRATO_INEXISTENTE` → `409`** (não `404`) — conflito de estado,
    alinhado ao OpenAPI que não declara 404 (ver README do authorization-service).
-4. **EventBridge ausente no compose local** — LocalStack community não inclui
-   EventBridge; o relay local faz fan-out direto às filas SQS com o mesmo
-   envelope (`detail`), adapter equivalente previsto no ADR-006.
-5. **Dedup in-memory em fraud/notification** — durável apenas no
-   accounting-consumer (backend DynamoDB); os demais aceitam backend DynamoDB
-   opcional (tabela já provisionada). Ver pendências no
-   [`demo-script.md`](../demo-script.md).
+4. **Ambiente local** — fan-out direto para SQS, sem exercitar o roteamento pelo EventBridge. Ver [plano local](migration/local-development-plan.md).
+5. **Deduplicação** — notificação usa memória. Na contabilidade, append e marcação são escritas distintas. O TTL da tabela de marcadores não é preenchido pelo adapter.

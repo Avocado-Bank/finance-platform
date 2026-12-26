@@ -46,7 +46,7 @@ flowchart TB
       alarms["🚨 Alarmes → SNS finance-platform-alarms<br/>DLQ depth>0 (×3) · ALB 5xx>0"]
     end
 
-    ghcr[("🐙 GHCR<br/>ghcr.io/whoo-internet-co/*<br/>(secret opcional p/ repo privado)")]
+    ghcr[("🐙 GHCR<br/>ghcr.io/avocado-bank/*<br/>(acesso autenticado obrigatório)")]
   end
 
   user -->|"HTTP:80 POST /v1/contratos/{id}/autorizacoes<br/>+ Idempotency-Key"| alb

@@ -2,7 +2,7 @@
   "name": "outbox-relay-local",
   "version": "1.0.0",
   "private": true,
-  "description": "Relay local do Transactional Outbox (ADR-006): DynamoDB Streams -> fan-out SQS (adapter equivalente ao EventBridge, que é LocalStack Pro)",
+  "description": "Relay local do Transactional Outbox (ADR-006): DynamoDB Streams -> fan-out SQS",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
