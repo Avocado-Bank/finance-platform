@@ -1,7 +1,6 @@
-# Ambiente local — docker compose (LocalStack community)
+# Ambiente local existente
 
-Sobe a plataforma inteira em Docker com **LocalStack community**
-(`dynamodb` + `sqs`), sem custo e sem conta AWS.
+O perfil padrão configura LocalStack 3 e o relay. O [plano de desenvolvimento](../docs/migration/local-development-plan.md) registra limitações de build, licenciamento e paridade. Nenhum E2E do Compose completo foi executado na migração. O perfil `ghcr` requer definir `RISK_IMAGE` pelo canal restrito com a referência completa por digest. Sem essa variável o endereço aponta a um marcador local e não deve ser usado para iniciar o perfil.
 
 ```
 authorization-service ──TransactWriteItems──> DynamoDB single-table (LocalStack)
@@ -17,8 +16,7 @@ authorization-service ──TransactWriteItems──> DynamoDB single-table (Loc
               accounting-consumer         fraud-consumer           notification-consumer
 ```
 
-> **Por que fan-out direto em vez de EventBridge?** O EventBridge é restrito
-> ao **LocalStack Pro**. O ADR-006 autoriza explicitamente *adapter
+> **Por que fan-out direto em vez de EventBridge?** Verifique o plano de licença atual. O ADR-006 autoriza explicitamente *adapter
 > equivalente* para demonstração local: o `outbox-relay-local` lê o DynamoDB
 > Streams da single-table, filtra INSERTs de outbox (`entity=OUTBOX`) e envia
 > para as 3 filas o **mesmo envelope** que o EventBridge entregaria (payload
@@ -32,7 +30,7 @@ authorization-service ──TransactWriteItems──> DynamoDB single-table (Loc
 - Docker + Docker Compose v2
 - (profile `build`) repos irmãos clonados em `../`: `authorization-service`,
   `accounting-consumer`, `fraud-consumer`, `notification-consumer`
-- (profile `ghcr`) imagens publicadas em `ghcr.io/whoo-internet-co/*` e login:
+- (profile `ghcr`) imagens publicadas em `ghcr.io/avocado-bank/*` e login:
 
 ```bash
 # GHCR privado — usa o token do GitHub CLI (scope read:packages)
@@ -88,7 +86,7 @@ docker compose --profile ghcr logs -f fraud-consumer notification-consumer accou
 | Serviço              | Healthcheck                       | Observações                                    |
 | -------------------- | --------------------------------- | ---------------------------------------------- |
 | localstack           | `GET /_localstack/health`         | init roda no hook `ready.d`                     |
-| authorization-*      | `GET http://localhost:3000/health`| exige adapter HTTP do serviço (repo em paralelo)|
+| authorization-*      | `GET http://localhost:3000/health`| liveness do processo HTTP|
 | consumers / relay    | `pidof node`                      | processos de background (sem porta)             |
 
 - `docker compose ps` — status/health de tudo.
@@ -99,14 +97,10 @@ docker compose --profile ghcr logs -f fraud-consumer notification-consumer accou
 
 ## Divergências assumidas vs. stack AWS
 
-1. **Sem EventBridge** (LocalStack Pro) → fan-out direto do relay para as 3
+1. **Sem EventBridge** → fan-out direto do relay para as 3
    filas, envelope idêntico (ADR-006 autoriza adapter equivalente).
 2. **Sem ALB** → authorization exposto direto em `localhost:3000`.
 3. `RELAY_PUBLISHER=none` no authorization-service: quem relê o outbox é o
    `outbox-relay-local` (streams), não o publisher in-process do serviço.
-4. `accounting-consumer` em desenvolvimento paralelo: o profile `build` exige
-   `../accounting-consumer` com Dockerfile; o profile `ghcr` exige a imagem
-   publicada. Até lá, o compose sobe infra+relay e os demais consumers.
-5. Idempotência dos consumers fraud/notification é **in-memory** nos repos
-   atuais (dedup perdida em restart) — na AWS o accounting usará backend
-   DynamoDB (`IDEMPOTENCY_BACKEND=dynamodb`, já configurado no compose).
+4. A contabilidade implementa ledger e marcador em etapas distintas. A notificação usa marcador volátil.
+5. A montagem de secret para npm e o target da API devem ser avaliados antes de usar o perfil `build`. A existência de um contexto no YAML não comprova um build bem-sucedido.

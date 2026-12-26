@@ -1,5 +1,5 @@
 # ADR-009 — Desenvolvimento local da Finance Platform
-Status: Proposto — 2026-12-25. Planejamento somente; não altera a infraestrutura nem executa provisionamento.
+Proposto em 25/12/2026. O plano não altera a infraestrutura nem executa provisionamento.
 
 ## Contexto e decisão
 O repositório já contém docker-compose/docker-compose.yml, init/init-localstack.sh, scripts/seed-contract.sh e outbox-relay-local. Não substituir sem executar uma baseline. A configuração existente usa LocalStack 3, DynamoDB/SQS e relay de fan-out direto; em AWS a Lambda publica em EventBridge. Usar os mesmos serviços Node.js/TypeScript, Dockerfiles e contratos em todos os ambientes. Diferenciar endpoints, credenciais de teste, composição de adapters e configuração, não as regras de negócio.
@@ -24,7 +24,7 @@ O compose atual fixa major 3, mas ainda é uma tag mutável. Registrar digest, l
 3. Gerar manifesto de recursos a partir dos access patterns e Terraform, comparar tabelas, TTL, Streams, GSI, filas e políticas. Bootstrap repetível e seed com centavos/fixtures sintéticos.
 4. Integrar Testcontainers aos testes existentes com cleanup e timeout; manter testes rápidos em cada PR.
 5. E2E com Compose: iniciar healthchecks, seed, chamar POST /v1/contratos/{id_contrato}/autorizacoes, verificar resultado e evento, ledger e ACK, validar schema.
-6. Concorrência: saldo 1000, débitos 800/700 simultâneos, no máximo um aprovado; também 100 débitos pequenos válidos, assert saldo persistido e resposta/evento coerentes; mesma chave/replay, chave com payload distinto, falha após acquire, expiracão TTL, redelivery simultâneo.
+6. Concorrência: saldo 1000, débitos 800/700 simultâneos, no máximo um aprovado; também 100 débitos pequenos válidos, assert saldo persistido e resposta/evento coerentes; mesma chave/replay, chave com payload distinto, falha após acquire, expiração TTL, redelivery simultâneo.
 7. Resiliência: interromper relay entre publish/checkpoint, falha parcial de fan-out, evento inválido, timeout de visibility, reinício de consumer, DLQ e redrive; validar nenhum débito ou efeito de negócio duplicado.
 8. Observabilidade: métricas de latência p50/p95/p99, conflitos, replay, idade de fila, falhas de publish e DLQ; logs sem PII; propagar contexto W3C. Adicionar Nginx e dashboards somente como perfis.
 9. CI: lint, build, coverage gate, contract compatibility, integração, compose config e E2E isolados; docker build e terraform fmt/init -backend=false/validate; guardar relatórios por SHA, sem terraform apply.
@@ -41,3 +41,7 @@ Menor custo e feedback rápido; manutenção de adapters equivalentes e risco de
 - [LocalStack licensing](https://docs.localstack.cloud/aws/licensing/)
 - [LocalStack auth](https://docs.localstack.cloud/aws/getting-started/auth-token/)
 - [DynamoDB Local usage notes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.UsageNotes.html)
+
+## Revisão da migração
+
+Compose padrão e perfil build passaram em config. O Dockerfile do relay existente foi construído. O teste isolado da API cobriu replay e erros contra DynamoDB Local. O fluxo completo LocalStack não foi iniciado. Consultar o [plano e a matriz de paridade](../migration/local-development-plan.md) antes de habilitar perfis. O [plano Hobby](https://www.localstack.cloud/pricing) é voltado a uso não comercial. Não assumir a mesma licença para imagens históricas e atuais.
