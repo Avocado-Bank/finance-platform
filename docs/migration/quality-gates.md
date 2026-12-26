@@ -19,3 +19,9 @@ Os resultados abaixo são das novas execuções. Contagens de integração e con
 - O módulo passou por Terraform 1.5.7 com `fmt -check -recursive`, `init -backend=false` e `validate`. Compose passou em `config`. O Dockerfile do relay local foi construído. A validação não estabelece equivalência com serviços gerenciados.
 - O navegador percorreu 30 seções em 1440 e 390 pixels e abriu 34 fichas de componentes. As 62 verificações automatizadas com axe, incluindo o tema escuro nas duas larguras, passaram após a correção dos nomes acessíveis. As seis verificações Node cobrem os modelos e o catálogo. Validação HTML aprovada. A avaliação automatizada não substitui testes com tecnologias assistivas.
 - [Workflow do portal](../../.github/workflows/pages.yml) separa build de publicação e restringe o deployment a main. [Histórico de Pages](https://github.com/Avocado-Bank/finance-platform/actions/workflows/pages.yml). Os dados de execução detalhados ficam sob custódia local.
+
+## Verificação da plataforma
+
+[CI no PR](https://github.com/Avocado-Bank/finance-platform/actions/runs/52005003112) · [CI em main](https://github.com/Avocado-Bank/finance-platform/actions/runs/52005096076) · [Deploy do portal](https://github.com/Avocado-Bank/finance-platform/actions/runs/52005096112)
+
+O relay preexistente passou por npm ci, npm audit, checagem de sintaxe e build Docker. Os perfis padrão, build e ghcr passaram na validação de configuração. Os testes do navegador foram repetidos no site publicado.

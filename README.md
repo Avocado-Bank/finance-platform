@@ -1,6 +1,6 @@
 # Finance Platform · Avocado Bank
 
-[Portal de arquitetura](docs/portal/README.md) · [Migração](docs/migration/README.md) · [Riscos verificados](docs/migration/risk-register.md)
+[Portal de arquitetura](https://avocado-bank.github.io/finance-platform/) · [Uso offline](docs/portal/README.md) · [Migração](docs/migration/README.md) · [Riscos verificados](docs/migration/risk-register.md)
 
 > Os desenhos históricos descrevem objetivos de arquitetura. A [auditoria de implementação](docs/migration/architecture-audit.md) identifica os adapters simulados e as limitações. Não houve provisionamento AWS nem teste de capacidade.
 
