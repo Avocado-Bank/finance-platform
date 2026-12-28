@@ -8,7 +8,9 @@ O registro de origem mantém 1.0.0 e 1.0.1. Não sobrescrever uma versão public
 
 O projeto seleciona `@avocado-bank:registry=https://npm.pkg.github.com`. A instalação requer uma identidade com leitura do pacote. Em Actions, a identidade de cada serviço recebeu acesso ao pacote e usa `GITHUB_TOKEN` no passo de instalação. O token de publicação só é necessário no workflow de entrega. O segredo do npm chega ao build por montagem BuildKit. Nunca gravar credenciais no repositório ou na imagem.
 
-Um PR originado de fork pode não conseguir ler o pacote privado. Não ampliar permissões nem executar código de terceiros em um contexto privilegiado para contornar a restrição. A validação de código não confiável requer revisão prévia e isolamento.
+O [GitHub alerta que forks podem obter acesso a pacotes privados](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#ensuring-workflow-access-to-your-package) quando um projeto público recebe acesso. Os três serviços públicos que leem o pacote exigem aprovação de workflows de todos os contribuidores externos em PRs de forks. O operador verificou `all_external_contributors` pela [API de permissões](https://docs.github.com/en/rest/actions/permissions). A política de revisão reduz o risco, mas não isola dependências depois que alguém aprova o código. Inspecione o diff completo, inclusive scripts npm, Dockerfiles e workflows, antes de liberar o job.
+
+A [orientação de instalação dos contratos](https://github.com/Avocado-Bank/finance-platform-contracts#7-github-packages) distingue o token efêmero do Actions da autenticação local. A revisão da documentação não gerou nova versão do pacote.
 
 ## Imagens dos projetos públicos
 

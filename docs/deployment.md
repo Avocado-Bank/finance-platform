@@ -10,7 +10,7 @@ Esta configuração foi validada sem backend. O [desenho AWS](diagrams/deploymen
 | `environment` | `dev` | tag dev/staging/prod |
 | `project_name` | `finance-platform` | prefixo de todos os recursos (evita colisão de nomes) |
 | `authorization_image`, `accounting_image`, `fraud_image`, `notification_image` | Três digests e uma referência restrita obrigatória | Usar os quatro digests verificados em variáveis externas |
-| `repository_credentials_secret_arn` | `""` (sem autenticação) | ARN do secret com PAT se as imagens GHCR forem privadas (§8) |
+| `repository_credentials_secret_arn` | `""` (sem autenticação) | ARN de credencial autorizado para pull das imagens privadas |
 | `authorization_desired_count` / `consumer_desired_count` | `1` / `1` | escala (HA mínima: `2`) |
 | `task_cpu` / `task_memory` | `256` / `512` | sizing Fargate (0.25 vCPU/512 MB — mínimo da demo) |
 | `sqs_max_receive_count` / `sqs_visibility_timeout` / `sqs_receive_wait_time` | `5` / `30` / `20` | política de retry/DLQ e long polling |
