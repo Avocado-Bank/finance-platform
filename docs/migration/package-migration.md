@@ -25,3 +25,18 @@ As imagens continuam privadas. As novas versões usam `latest` e uma tag de revi
 Os manifests históricos continuam na organização original. Não atribuir uma tag de uma revisão passada a uma imagem reconstruída com outras dependências. O registro não continha uma imagem separada de relay. O CI da autorização constrói os targets API e relay. A Lambda declarada é empacotada como arquivo pelo módulo.
 
 O [ADR-010](../adr/ADR-010-integration-identifiers.md) registra os identificadores preservados. Uma fixture de contabilidade documenta a procedência do material v1.0.1. Manter essa referência histórica evita atribuir a origem a uma publicação posterior.
+
+## Preservação de versões
+
+Em 28/12/2026 UTC, os três serviços públicos abaixo tiveram as imagens históricas copiadas para registros privados da Avocado Bank. Cada linha representa um manifest. As tags de versão e de commit da linha identificam exatamente o mesmo conteúdo nas duas organizações. Nenhuma cópia mudou o destino de `latest` ou da tag do build atual.
+
+| Projeto público | Tags preservadas | SHA-256 na origem e no destino | Execução |
+| --- | --- | --- | --- |
+| authorization-service | `1.0`, `1.0.0`, `sha-11abcad` | `sha256:8fab1701e6e7adfc8f34419303ec3b3200645479fc6d397fc004240e12a05d4b` | [Conferência](https://github.com/Avocado-Bank/authorization-service/actions/runs/52217487480) |
+| authorization-service | `sha-e450af7` | `sha256:2921c5269b10ada82c626f165daadaba67508f30bf78c12c01bfa66e26150e7d` | [Conferência](https://github.com/Avocado-Bank/authorization-service/actions/runs/52217487480) |
+| accounting-consumer | `1.0`, `1.0.0`, `sha-5f0edf2` | `sha256:69ecaea74c0ee17db84883d210d087a5ca8459d7d8e2dc92f42b63a7fd51e7ad` | [Conferência](https://github.com/Avocado-Bank/accounting-consumer/actions/runs/52218238419) |
+| notification-consumer | `v1.0.0` | `sha256:c073cc4a22467d2f2269d04a8190336797366635276a9b3f44aa3d7a934bd834` | [Conferência](https://github.com/Avocado-Bank/notification-consumer/actions/runs/52218327849) |
+
+O procedimento isolado consultou a versão de origem pelo ID, validou as tags e a visibilidade privada, copiou pelo digest e comparou o conteúdo retornado pelo registro de destino. O job usou uma identidade de leitura para o registro anterior e `GITHUB_TOKEN` para publicar no pacote do próprio repositório. Nenhum checkout ou script de aplicação participou da cópia. Depois da execução, o conteúdo de cada branch temporária voltou a coincidir com a árvore de `main`.
+
+A comparação dos manifests comprova a integridade das versões anteriores. Os testes de processo foram executados nas imagens atuais. Em caso de recuperação, seguir o [procedimento de rollback](rollback-plan.md) antes de reativar uma versão anterior.

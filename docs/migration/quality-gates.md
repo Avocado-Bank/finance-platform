@@ -25,3 +25,11 @@ Os resultados abaixo são das novas execuções. Contagens de integração e con
 [CI no PR](https://github.com/Avocado-Bank/finance-platform/actions/runs/52005003112) · [CI em main](https://github.com/Avocado-Bank/finance-platform/actions/runs/52005096076) · [Deploy do portal](https://github.com/Avocado-Bank/finance-platform/actions/runs/52005096112)
 
 O relay preexistente passou por npm ci, npm audit, checagem de sintaxe e build Docker. Os perfis padrão, build e ghcr passaram na validação de configuração. Os testes do navegador foram repetidos no site publicado.
+
+## Encerramento com trabalho em andamento
+
+Um ensaio local adicional enviou `SIGTERM` a processos Node construídos das revisões de entrega. Na API, uma resposta de `/health` foi mantida em andamento em loopback. O servidor terminou a resposta com 200 antes de concluir `onApplicationShutdown`. Não foi executada uma transação financeira durante o sinal.
+
+Nos consumidores públicos, o teste usou os pontos de entrada reais, dados sintéticos e uma implementação de teste de `SQSClient.send`. O sinal interrompeu o long polling e preservou o ACK em andamento. Com dois itens no lote, contabilidade concluiu os dois e notificação deixou o segundo sem ACK, disponível para reentrega após o prazo de visibilidade. O item inválido permaneceu sem confirmação. Os processos terminaram sem novo polling.
+
+Esse ensaio não mede o prazo de encerramento no ECS nem a durabilidade de efeitos com SQS real. O [registro de imagens](package-migration.md) separa o teste de execução atual da verificação dos manifests históricos.
