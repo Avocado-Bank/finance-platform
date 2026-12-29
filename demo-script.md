@@ -3,30 +3,82 @@
 Roteiro ponta a ponta da plataforma: API de autorização (idempotência +
 limite) → outbox → relay → filas → consumers idempotentes.
 
-**Ambiente**: docker-compose local (default) — `BASE_URL=http://localhost:3000`.
-Na AWS, troque por `BASE_URL=http://$(terraform -chdir=terraform output -raw alb_dns_name)`.
+**Ambiente**: Docker Compose local, perfil `ghcr`, sem provisionamento AWS.
+A API HTTP e o Accounting Consumer já foram implementados. As imagens de
+authorization, accounting e notification foram publicadas no GHCR privado.
+Consulte o [registro de imagens](docs/migration/package-migration.md) e os
+[quality gates](docs/migration/quality-gates.md). A execução integrada completa
+em LocalStack ainda não foi comprovada.
 
-> ⚠️ **Pendências marcadas com 🔶** — dependem dos repos finalizados em
-> paralelo (`authorization-service`, `accounting-consumer`) e da publicação
-> das imagens GHCR. Ver resumo no final.
+## 0. Subir o ambiente — imagens prontas do GitHub (recomendado)
 
-## 0. Subir o ambiente
+Pré-requisitos: Docker Engine/Desktop com Compose V2 (preferencialmente
+linux/amd64), Bash, curl, uuidgen, AWS CLI e acesso autorizado aos packages
+privados. Confirme também a disponibilidade e licença da distribuição LocalStack
+3 utilizada pelo Compose. Não é necessário clonar os microserviços.
 
 ```bash
-cd docker-compose
-docker compose --profile ghcr up -d --build    # ou --profile build
-docker compose ps                               # tudo healthy?
-./scripts/seed-contract.sh CTR-DEMO-001 1000 BRL   # seed do contrato/limite
+git clone https://github.com/Avocado-Bank/finance-platform.git
+cd finance-platform/docker-compose
 ```
 
-🔶 *Pendente: imagens GHCR publicadas; adapter HTTP do authorization-service
-(finalização em paralelo). Sem imagem, valide a infra com
-`docker compose up -d` (localstack + relay) e o seed com awscli.*
+Autentique-se no GHCR com um PAT classic com `read:packages`, acesso aos
+packages e autorização SSO quando exigida. Não grave o token em arquivos
+versionados nem o imprima no terminal.
 
 ```bash
+read -rp 'GitHub username: ' GITHUB_USER
+read -rsp 'GHCR token: ' GHCR_TOKEN; echo
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_USER" --password-stdin
+unset GHCR_TOKEN
+```
+
+Informe a referência da imagem de risco obtida no registry restrito por um
+operador autorizado (preferencialmente por digest). O Compose usa
+`RISK_IMAGE`; sem essa configuração o valor padrão é um placeholder inválido.
+
+```bash
+read -rp 'Referência autorizada da imagem de risco: ' RISK_IMAGE
+export RISK_IMAGE
+test -n "$RISK_IMAGE" && docker compose --profile ghcr pull --ignore-buildable
+```
+
+Somente após o pull bem-sucedido, suba os seis containers com uma linha:
+
+```bash
+docker compose --profile ghcr up -d --build --wait
+```
+
+O build é apenas do relay local; os quatro serviços de aplicação usam imagens
+publicadas. Não combine os perfis ghcr e build. O Compose usa latest por padrão;
+para uma demonstração reproduzível, confira os digests com o registro de imagens
+e utilize referências imutáveis em um override local.
+
+```bash
+docker compose --profile ghcr ps
+curl -fsS http://localhost:3000/health
+```
+
+Configure credenciais fictícias exclusivamente para os comandos locais e crie
+um contrato novo a cada demonstração (o seed sobrescreve itens existentes).
+
+```bash
+unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN
+export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
+export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
+export AWS_EC2_METADATA_DISABLED=true AWS_PAGER=""
 export BASE_URL=http://localhost:3000
-export CONTRATO=CTR-DEMO-001
+export CONTRATO="CTR-DEMO-$(uuidgen)"
+ENDPOINT_URL=http://localhost:4566 bash scripts/seed-contract.sh "$CONTRATO" 1000 BRL
 ```
+
+Se o pull falhar, verifique permissões, referência e arquitetura da imagem.
+Sem acesso à imagem restrita, o perfil completo não está disponível. O comando
+`docker compose up -d --build --wait` inicia apenas LocalStack e relay, não a API
+nem os consumers. Não prossiga com os cenários HTTP sem a API saudável.
+
+O relay local substitui Lambda/EventBridge por fan-out direto para SQS.
+Os resultados abaixo são critérios esperados, não evidência de execução E2E.
 
 ## 1. Happy path — POST → `201 Created`
 
@@ -46,7 +98,7 @@ Verifique o outbox relé e o fan-out:
 ```bash
 docker compose logs outbox-relay-local | grep relayed        # event_id preservado
 aws --endpoint-url http://localhost:4566 dynamodb scan \
-  --table-name finance-platform-accounting-entries --query 'Count'   # ledger (🔶 accounting-consumer)
+  --table-name finance-platform-accounting-entries --query 'Count'   # ledger; aguarde processamento assíncrono
 ```
 
 ## 2. Replay idempotente — mesma chave → `200`
@@ -129,7 +181,7 @@ Limite debitado **uma única vez**.
 # Logs dos 3 consumers (processaram o evento do passo 1)
 docker compose --profile ghcr logs fraud-consumer | grep -i transacao
 docker compose --profile ghcr logs notification-consumer | grep -i transacao
-docker compose --profile ghcr logs accounting-consumer | grep -i entry   # 🔶
+docker compose --profile ghcr logs accounting-consumer | grep -i entry
 
 # Dedup: re-entrega manual do MESMO evento (simula retry at-least-once).
 # Pegue o envelope relayado e reenvie à fila do fraud:
@@ -153,9 +205,7 @@ docker compose --profile ghcr logs --since 2m fraud-consumer | grep -iE "duplica
 **Esperado**: na duplicata, o consumer loga **duplicate/skip** (dedup por
 `event_id`) e faz ACK (`DeleteMessage`) **sem** efeito colateral repetido.
 
-🔶 *Pendente: fraud/notification usam `InMemoryIdempotencyRepository` hoje —
-dedup válida por processo; restart perde o histórico. accounting usará backend
-DynamoDB (`IDEMPOTENCY_BACKEND=dynamodb`), durável.*
+**Limitações:** a deduplicação em memória não sobrevive a reinícios. O Compose configura o Accounting Consumer com backend DynamoDB, mas isso não comprova efeito contábil exatamente uma vez em todas as falhas. Consulte o [registro de riscos](docs/migration/risk-register.md). Notificações e análise de risco usam comportamento simulado.
 
 ## 8. DLQ (opcional)
 
@@ -175,18 +225,24 @@ aws --endpoint-url http://localhost:4566 sqs get-queue-attributes \
 ## 9. Teardown
 
 ```bash
-docker compose down -v   # local
-# terraform -chdir=terraform destroy   # AWS
+docker compose --profile ghcr down   # preserva volumes
+# docker compose --profile ghcr down -v   # opcional: remove dados locais
 ```
 
 ---
 
-## Resumo de pendências (🔶)
+## Estado atual e limitações
 
-| # | Pendência | Impacto na demo | Desbloqueio |
-| - | --------- | --------------- | ----------- |
-| 1 | Adapter HTTP do authorization-service em finalização (repo paralelo) | passos 1–6 exigem o serviço no ar | merge do inbound HTTP + Dockerfile no repo do serviço |
-| 2 | Imagens GHCR não publicadas | profiles `ghcr` sem imagem | publicar via workflow dos repos (login: `docker login ghcr.io -u <user> --password-stdin <<< $(gh auth token)`) |
-| 3 | `accounting-consumer` em desenvolvimento (repo vazio) | passo 1 (ledger) e passo 7 (dedup dynamodb) parciais | baselines na main do repo + imagem |
-| 4 | fraud/notification com dedup in-memory | passo 7 perde dedup após restart | backend dynamodb opcional nos consumers (já provisionado: tabela `finance-platform-consumer-idempotency`) |
-| 5 | AWS: sem credenciais `[default]` válidas nesta máquina | demo AWS só após `AWS_PROFILE=<profile>` | configurar profile (ver terraform/README.md) |
+| Área | Estado |
+| --- | --- |
+| API HTTP | Implementada; smoke test com DynamoDB Local registrado |
+| Accounting Consumer | Implementado; imagem publicada e backend DynamoDB configurado |
+| Imagens GHCR | Publicadas para authorization, accounting e notification; acesso privado necessário |
+| Imagem de risco | Referência autorizada e pull devem ser confirmados pelo operador |
+| Compose | Configuração validada; execução integrada completa ainda não comprovada |
+| Outbox e consumidores | Limitações de recuperação e deduplicação registradas na auditoria |
+| AWS | Não necessária para esta demo; nenhum deployment AWS faz parte deste roteiro |
+
+Consulte a [auditoria](docs/migration/architecture-audit.md), os
+[quality gates](docs/migration/quality-gates.md) e o
+[plano local](docs/migration/local-development-plan.md).
